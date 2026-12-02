@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户管理 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="users" data-require="user:list">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="main">
+      <div class="page">
+        <div id="scopeRibbon"></div>
+
+        <div class="page-head">
+          <div>
+            <div class="page-title"><h1>用户管理</h1><span class="tag tag-line">身份治理</span></div>
+            <p class="page-lede">每位用户有且仅有一个身份。创建用户必须指定身份，设置身份与删除用户仅管理员可操作。</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost btn-sm" type="button" id="resetBtn" data-role-only="admin">重置演示数据</button>
+            <button class="btn btn-primary" type="button" data-perm="user:create" id="addUserBtn"><span data-icon="plus"></span>添加用户</button>
+          </div>
+        </div>
+
+        <section class="metrics" id="userMetrics" aria-label="用户身份统计"></section>
+
+        <section class="panel">
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <div class="search-box">
+                <span data-icon="search"></span>
+                <input class="input" id="userSearch" placeholder="搜索用户名、邮箱或身份…" aria-label="搜索用户">
+              </div>
+              <div class="seg" id="roleSeg" aria-label="按身份筛选">
+                <button class="is-on" data-role-filter="all" type="button">全部</button>
+                <button data-role-filter="admin" type="button">管理员</button>
+                <button data-role-filter="operator" type="button">运营人员</button>
+                <button data-role-filter="viewer" type="button">只读用户</button>
+              </div>
+            </div>
+            <div class="toolbar-right"><span class="toolbar-note" id="userNote"></span></div>
+          </div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th style="width:32%">用户</th>
+                  <th>身份</th>
+                  <th>状态</th>
+                  <th>最近登录</th>
+                  <th class="actions-col" style="width:104px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="userRows"></tbody>
+            </table>
+          </div>
+          <div class="table-foot">
+            <span>存量无角色用户已在迁移时自动补全为只读用户</span>
+            <div class="pager"><button disabled>上一页</button><button class="is-on">1</button><button disabled>下一页</button></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 创建用户 -->
+<div class="dialog" id="createDialog" hidden role="dialog" aria-modal="true" aria-labelledby="createTitle">
+  <div class="dialog-card">
+    <div class="dialog-head">
+      <h2 id="createTitle">添加用户</h2>
+      <p>创建后该用户立即获得所选身份的权限范围。</p>
+      <button class="dialog-close" type="button" data-dialog-close aria-label="关闭" id="createClose"></button>
+    </div>
+    <form id="createForm" novalidate>
+      <div class="dialog-body">
+        <div class="form-grid">
+          <div class="form-row">
+            <div class="field"><label for="newUsername">用户名</label><input class="input" id="newUsername" placeholder="如 chenyu" autocomplete="off"></div>
+            <div class="field"><label for="newEmail">邮箱</label><input class="input" id="newEmail" type="email" placeholder="name@company.com" autocomplete="off"></div>
+          </div>
+          <div class="field"><label for="newPassword">初始密码</label><input class="input" id="newPassword" type="password" placeholder="至少 6 位" autocomplete="new-password"></div>
+          <div class="field">
+            <label>身份 <span style="color:var(--danger)">*</span></label>
+            <div class="role-picker" id="createRolePicker" role="radiogroup" aria-label="选择用户身份"></div>
+            <p class="hint">默认选中只读用户。后端不提供默认身份：请求缺少 <code>role_code</code> 时返回 400，不落库。</p>
+          </div>
+          <div class="form-error" id="createError"></div>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <span class="foot-note">身份决定菜单、按钮与接口权限</span>
+        <button class="btn btn-outline" type="button" data-dialog-close>取消</button>
+        <button class="btn btn-primary" type="submit">创建用户</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 设置身份 -->
+<div class="dialog" id="setRoleDialog" hidden role="dialog" aria-modal="true" aria-labelledby="setRoleTitle">
+  <div class="dialog-card" style="width:min(480px,100%)">
+    <div class="dialog-head">
+      <h2 id="setRoleTitle">设置身份</h2>
+      <p>保存后该用户立即获得新的权限范围，原身份被替换。</p>
+      <button class="dialog-close" type="button" data-dialog-close aria-label="关闭" id="setRoleClose"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="target-user" id="setRoleTarget"></div>
+      <div class="role-picker" id="setRolePicker" role="radiogroup" aria-label="选择新身份"></div>
+      <div class="protect-note" id="setRoleProtect" style="margin-top:12px" hidden></div>
+      <div class="form-error" id="setRoleError" style="margin-top:12px"></div>
+    </div>
+    <div class="dialog-foot">
+      <span class="foot-note">任何人均不能修改自己的身份</span>
+      <button class="btn btn-outline" type="button" data-dialog-close>取消</button>
+      <button class="btn btn-primary" type="button" id="setRoleSave">保存身份</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除用户 -->
+<div class="dialog" id="deleteDialog" hidden role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+  <div class="dialog-card" style="width:min(450px,100%)">
+    <div class="dialog-head">
+      <h2 id="deleteTitle">删除用户</h2>
+      <p>删除后该账号将无法登录，操作不可撤销。</p>
+      <button class="dialog-close" type="button" data-dialog-close aria-label="关闭" id="deleteClose"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="confirm-box" id="deleteConfirmBox"></div>
+      <div class="protect-note" id="deleteProtect" hidden></div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn-outline" type="button" data-dialog-close>取消</button>
+      <button class="btn btn-danger" type="button" id="deleteConfirmBtn">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  const role = CG.role();
+  const meta = CG.roleMeta();
+  let users = CG.seededUsers();
+  let userFilter = 'all';
+  let keyword = '';
+  let createRole = 'viewer';
+  let editingId = null;
+  let pendingRole = null;
+  let deletingId = null;
+
+  document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = CG.icon(el.getAttribute('data-icon')); });
+  document.getElementById('createClose').innerHTML = CG.icon('x');
+  document.getElementById('setRoleClose').innerHTML = CG.icon('x');
+  document.getElementById('deleteClose').innerHTML = CG.icon('x');
+  document.getElementById('scopeRibbon').innerHTML = CG.scopeRibbon();
+
+  const me = () => users.find(u => u.username === meta.login.username) || users[0];
+  const adminCount = () => users.filter(u => u.role === 'admin' || u.superuser).length;
+  const setRoleProtectReason = u => {
+    if (u.id === me().id) return '不能修改自己的身份';
+    if (u.superuser) return '引导超管账号不可变更身份';
+    if (u.role === 'admin' && adminCount() <= 1) return '系统至少保留一个管理员';
+    return '';
+  };
+  const deleteProtectReason = u => {
+    if (u.id === me().id) return '不能删除自己';
+    if (u.superuser) return '引导超管账号不可删除';
+    if (u.role === 'admin' && adminCount() <= 1) return '系统至少保留一个管理员';
+    return '';
+  };
+
+  function renderMetrics() {
+    const items = [
+      { label: '用户总数', value: users.length, foot: '迁移后无空身份账号' },
+      { label: '管理员', value: users.filter(u => u.role === 'admin').length, foot: '含引导超管 1 名' },
+      { label: '运营人员', value: users.filter(u => u.role === 'operator').length, foot: '业务读写 · 系统只读' },
+      { label: '只读用户', value: users.filter(u => u.role === 'viewer').length, foot: '全模块只读' }
+    ];
+    document.getElementById('userMetrics').innerHTML = items.map(i => `
+      <div class="metric">
+        <div class="metric-label">${i.label}</div>
+        <div class="metric-value">${i.value}</div>
+        <div class="metric-foot">${i.foot}</div>
+      </div>`).join('');
+  }
+
+  function renderRows() {
+    const canWrite = CG.can('user:assign_role');
+    const rows = users.filter(u => {
+      const okRole = userFilter === 'all' || u.role === userFilter;
+      const text = (u.username + u.display + u.email + (CG_DATA.ROLE_LABELS[u.role] || '')).toLowerCase();
+      return okRole && (!keyword || text.includes(keyword.toLowerCase()));
+    });
+    document.getElementById('userRows').innerHTML = rows.map(u => {
+      const isMe = u.id === me().id;
+      const setReason = setRoleProtectReason(u);
+      const delReason = deleteProtectReason(u);
+      const actions = canWrite
+        ? `<button class="icon-btn${setReason ? ' is-disabled' : ''}" type="button" data-perm="user:assign_role" title="${setReason || '设置身份'}" data-action="setrole" data-id="${u.id}">${CG.icon('shield')}</button>
+           <button class="icon-btn danger${delReason ? ' is-disabled' : ''}" type="button" data-perm="user:delete" title="${delReason || '删除用户'}" data-action="delete" data-id="${u.id}">${CG.icon('trash')}</button>`
+        : '<span class="tag tag-line">只读</span>';
+      return `<tr>
+        <td>
+          <div class="cell-main">
+            <span class="avatar" style="--role:${CG_DATA.ROLE_META[u.role].color};--role-soft:${CG_DATA.ROLE_META[u.role].soft}">${u.display.slice(0, 1)}</span>
+            <div class="cell-stack">
+              <span class="cell-title">${u.display} <span style="color:var(--muted);font-weight:400">@${u.username}</span>${isMe ? ' <span class="tag tag-dawn" style="height:19px;font-size:10px">你</span>' : ''}</span>
+              <span class="cell-sub">${u.email}${u.superuser ? ' · 引导超管' : ''}</span>
+            </div>
+          </div>
+        </td>
+        <td>${CG.roleTagHTML(u.role, true)}</td>
+        <td>${u.active ? '<span class="status status-active">正常</span>' : '<span class="status status-inactive">已停用</span>'}</td>
+        <td class="muted">${u.lastLogin}</td>
+        <td>
+          <div class="row-actions">${actions}</div>
+        </td>
+      </tr>`;
+    }).join('');
+
+    document.querySelectorAll('#userRows [data-perm]').forEach(el => {
+      if (!CG.canAny(el.getAttribute('data-perm'))) el.remove();
+    });
+    document.getElementById('userNote').textContent = `显示 ${rows.length} 位用户`;
+  }
+
+  function renderAll() { renderMetrics(); renderRows(); }
+
+  function rolePickerHTML(selected, disabled = false) {
+    return ['admin', 'operator', 'viewer'].map(r => {
+      const m = CG_DATA.ROLE_META[r];
+      const count = CG_DATA.ROLE_PERMISSIONS[r].length;
+      return `<label class="role-card${r === selected ? ' is-on' : ''}${disabled ? ' is-disabled' : ''}" style="--role:${m.color};--role-soft:${m.soft}">
+        <input type="radio" name="rolePick" value="${r}" ${r === selected ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
+        <span class="role-card-top"><span class="role-seal role-seal-sm" style="--role:${m.color};--role-soft:${m.soft}">${m.seal}</span><span class="role-card-name">${m.name}</span><span class="role-card-count">${count} 项</span></span>
+        <span class="role-card-desc">${m.desc}</span>
+        <span class="role-card-check">${CG.icon('check')}</span>
+      </label>`;
+    }).join('');
+  }
+
+  /* ---------- 创建用户 ---------- */
+  function openCreate() {
+    if (!CG.can('user:create')) { CG.toast('无权限执行该操作', 'error'); return; }
+    createRole = 'viewer';
+    document.getElementById('createRolePicker').innerHTML = rolePickerHTML('viewer');
+    document.getElementById('newUsername').value = '';
+    document.getElementById('newEmail').value = '';
+    document.getElementById('newPassword').value = '';
+    document.getElementById('createError').classList.remove('is-show');
+    bindRolePicker('createRolePicker', r => { createRole = r; });
+    CG.openDialog('createDialog');
+  }
+
+  function bindRolePicker(id, onChange) {
+    const box = document.getElementById(id);
+    box.querySelectorAll('.role-card').forEach(card => {
+      card.addEventListener('click', () => {
+        box.querySelectorAll('.role-card').forEach(c => c.classList.remove('is-on'));
+        card.classList.add('is-on');
+        const input = card.querySelector('input');
+        if (input) input.checked = true;
+        onChange(card.querySelector('input').value);
+      });
+    });
+    box.querySelectorAll('.role-card input').forEach(input => {
+      input.addEventListener('change', () => {
+        if (!input.checked) return;
+        const card = input.closest('.role-card');
+        box.querySelectorAll('.role-card').forEach(c => c.classList.remove('is-on'));
+        card.classList.add('is-on');
+        onChange(input.value);
+      });
+    });
+  }
+
+  document.getElementById('createForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!CG.can('user:create')) {
+      CG.closeDialog('createDialog');
+      CG.toast('无权限执行该操作', 'error');
+      return;
+    }
+    const username = document.getElementById('newUsername').value.trim();
+    const email = document.getElementById('newEmail').value.trim();
+    const password = document.getElementById('newPassword').value;
+    const err = document.getElementById('createError');
+    const fail = msg => {
+      err.innerHTML = CG.icon('alert') + '<span>' + msg + '</span>';
+      err.classList.add('is-show');
+    };
+    if (!username) return fail('请填写用户名');
+    if (!email) return fail('请填写邮箱');
+    if (!password) return fail('请填写初始密码');
+    if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) return fail('用户名已存在');
+    if (users.some(u => u.email.toLowerCase() === email.toLowerCase())) return fail('邮箱已存在');
+    if (!createRole) return fail('必须指定身份');
+
+    const id = Math.max(...users.map(u => u.id)) + 1;
+    const user = {
+      id, username, display: username, email,
+      role: createRole, superuser: false, active: true,
+      lastLogin: '尚未登录', note: ''
+    };
+    users = [user, ...users];
+    CG.saveUsers(users);
+    renderAll();
+    CG.closeDialog('createDialog');
+    CG.toast(`已创建用户 ${username}，身份：${CG_DATA.ROLE_LABELS[createRole]}`, 'success');
+  });
+
+  /* ---------- 设置身份 ---------- */
+  function openSetRole(id) {
+    if (!CG.can('user:assign_role')) { CG.toast('无权限执行该操作', 'error'); return; }
+    const u = users.find(x => x.id === id);
+    if (!u) return;
+    editingId = id;
+    const reason = setRoleProtectReason(u);
+    pendingRole = u.role;
+    const m = CG_DATA.ROLE_META[u.role];
+    document.getElementById('setRoleTarget').innerHTML = `
+      <span class="avatar" style="--role:${m.color};--role-soft:${m.soft}">${u.display.slice(0, 1)}</span>
+      <div><strong>${u.display}</strong><small>@${u.username} · ${u.email}</small></div>
+      ${CG.roleTagHTML(u.role, true)}`;
+    document.getElementById('setRolePicker').innerHTML = rolePickerHTML(u.role, !!reason);
+    bindRolePicker('setRolePicker', r => {
+      pendingRole = r;
+      document.getElementById('setRoleError').classList.remove('is-show');
+    });
+    const protect = document.getElementById('setRoleProtect');
+    protect.hidden = !reason;
+    protect.innerHTML = reason ? CG.icon('lock') + '<span>' + reason + '。该用户不能在此调整身份。</span>' : '';
+    document.getElementById('setRoleError').classList.remove('is-show');
+    const save = document.getElementById('setRoleSave');
+    save.classList.toggle('is-disabled', !!reason);
+    CG.openDialog('setRoleDialog');
+  }
+
+  document.getElementById('setRoleSave').addEventListener('click', () => {
+    if (!CG.can('user:assign_role')) { CG.closeDialog('setRoleDialog'); CG.toast('无权限执行该操作', 'error'); return; }
+    const u = users.find(x => x.id === editingId);
+    if (!u) return;
+    const reason = setRoleProtectReason(u);
+    const err = document.getElementById('setRoleError');
+    if (reason) return;
+    if (u.role === 'admin' && pendingRole !== 'admin' && adminCount() <= 1) {
+      err.innerHTML = CG.icon('alert') + '<span>系统至少保留一个管理员，无法将最后一个管理员降级。</span>';
+      err.classList.add('is-show');
+      return;
+    }
+    if (u.role === pendingRole) {
+      CG.closeDialog('setRoleDialog');
+      CG.toast('身份未发生变化', 'info');
+      return;
+    }
+    u.role = pendingRole;
+    CG.saveUsers(users);
+    renderAll();
+    CG.closeDialog('setRoleDialog');
+    CG.toast(`已将 ${u.display} 的身份设置为${CG_DATA.ROLE_LABELS[pendingRole]}`, 'success');
+  });
+
+  /* ---------- 删除 ---------- */
+  function openDelete(id) {
+    if (!CG.can('user:delete')) { CG.toast('无权限执行该操作', 'error'); return; }
+    const u = users.find(x => x.id === id);
+    if (!u) return;
+    deletingId = id;
+    const reason = deleteProtectReason(u);
+    document.getElementById('deleteConfirmBox').innerHTML = `${CG.icon('alert')}<p>确定要删除用户 <strong>${u.display}</strong>（@${u.username}）吗？删除后该账号无法登录，历史操作记录保留。</p>`;
+    const protect = document.getElementById('deleteProtect');
+    protect.hidden = !reason;
+    protect.innerHTML = reason ? CG.icon('lock') + '<span>' + reason + '。请先转移权限或确认系统仍有其他管理员。</span>' : '';
+    document.getElementById('deleteConfirmBtn').classList.toggle('is-disabled', !!reason);
+    CG.openDialog('deleteDialog');
+  }
+
+  document.getElementById('deleteConfirmBtn').addEventListener('click', () => {
+    if (!CG.can('user:delete')) { CG.closeDialog('deleteDialog'); CG.toast('无权限执行该操作', 'error'); return; }
+    const u = users.find(x => x.id === deletingId);
+    if (!u || deleteProtectReason(u)) return;
+    users = users.filter(x => x.id !== deletingId);
+    CG.saveUsers(users);
+    renderAll();
+    CG.closeDialog('deleteDialog');
+    CG.toast(`已删除用户 ${u.display}`, 'success');
+  });
+
+  /* ---------- 事件绑定 ---------- */
+  document.getElementById('addUserBtn').addEventListener('click', openCreate);
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    CG.resetUsers();
+    users = CG.seededUsers();
+    renderAll();
+    CG.toast('演示数据已恢复为初始状态', 'info');
+  });
+  document.getElementById('userSearch').addEventListener('input', e => { keyword = e.target.value; renderRows(); });
+  document.querySelectorAll('#roleSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#roleSeg button').forEach(b => b.classList.remove('is-on'));
+      btn.classList.add('is-on');
+      userFilter = btn.getAttribute('data-role-filter');
+      renderRows();
+    });
+  });
+  document.getElementById('userRows').addEventListener('click', e => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn || btn.classList.contains('is-disabled')) return;
+    const id = Number(btn.getAttribute('data-id'));
+    if (btn.getAttribute('data-action') === 'setrole') openSetRole(id);
+    if (btn.getAttribute('data-action') === 'delete') openDelete(id);
+  });
+
+  renderAll();
+
+  // 截图 / 演示：通过 URL 打开指定弹窗
+  setTimeout(() => {
+    const q = new URLSearchParams(location.search);
+    const dlg = q.get('dialog');
+    if (dlg === 'create') openCreate();
+    if (dlg === 'setrole') {
+      openSetRole(Number(q.get('target') || 6));
+      const to = q.get('to');
+      if (to) {
+        const input = document.querySelector(`#setRolePicker input[value="${to}"]`);
+        const card = input && input.closest('.role-card');
+        if (card) card.click();
+      }
+    }
+    if (dlg === 'delete') openDelete(Number(q.get('target') || 8));
+    if (dlg === 'guard') {
+      document.getElementById('setRoleDialog').hidden = false;
+      document.getElementById('setRoleDialog').classList.add('is-open');
+    }
+  }, 60);
+})();
+</script>
+</body>
+</html>

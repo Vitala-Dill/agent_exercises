@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent 管理 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="agents" data-require="agent:list">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="main">
+      <div class="page">
+        <div id="scopeRibbon"></div>
+
+        <div class="page-head">
+          <div>
+            <div class="page-title"><h1>Agent 管理</h1><span class="tag tag-line" id="countTag"></span></div>
+            <p class="page-lede">创建、发布并监控平台上的智能体。发布与运行控制受身份权限约束。</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-outline btn-sm" type="button" onclick="CG.toast('已刷新 Agent 列表', 'success')"><span data-icon="refresh"></span>刷新</button>
+            <button class="btn btn-primary" type="button" data-perm="agent:create" onclick="CG.toast('原型演示：已打开新建 Agent 表单', 'info')"><span data-icon="plus"></span>新建 Agent</button>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <div class="search-box">
+                <span data-icon="search"></span>
+                <input class="input" id="agentSearch" placeholder="搜索 Agent 名称或模型…" aria-label="搜索 Agent">
+              </div>
+              <div class="seg" id="statusSeg" aria-label="按状态筛选">
+                <button class="is-on" data-status="all" type="button">全部</button>
+                <button data-status="active" type="button">运行中</button>
+                <button data-status="draft" type="button">草稿</button>
+                <button data-status="error" type="button">异常</button>
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <div class="readonly-note" data-role-only="viewer"><span data-icon="eye"></span>只读身份，写操作已隐藏</div>
+              <span class="toolbar-note" id="tableCount"></span>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th style="width:30%">Agent</th>
+                  <th>状态</th>
+                  <th>模型</th>
+                  <th class="num">7 日调用</th>
+                  <th class="num">成功率</th>
+                  <th>更新时间</th>
+                  <th class="actions-col" style="width:168px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="agentRows"></tbody>
+            </table>
+          </div>
+          <div class="table-foot">
+            <span id="footCount"></span>
+            <div class="pager"><button disabled>上一页</button><button class="is-on">1</button><button disabled>下一页</button></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  const statusMap = {
+    active: { text: '运行中', cls: 'status-active' },
+    draft: { text: '草稿', cls: 'status-draft' },
+    error: { text: '异常', cls: 'status-error' }
+  };
+  const role = CG.role();
+
+  if (role === 'viewer') document.getElementById('scopeRibbon').innerHTML = CG.scopeRibbon();
+  document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = CG.icon(el.getAttribute('data-icon')); });
+  document.getElementById('countTag').textContent = CG_DATA.AGENTS.length + ' 个';
+
+  let filter = 'all';
+  let keyword = '';
+  const typeColor = {
+    '对话型': ['#4553C6', '#EEF0FC'],
+    '工作流型': ['#0F7B6C', '#E8F5F1'],
+    'Agent 型': ['#B26A12', '#FCF1E0']
+  };
+  const canWrite = CG.can('agent:update') || CG.can('agent:delete') || CG.can('agent:publish') || CG.can('agent:operate');
+
+  function render() {
+    const rows = CG_DATA.AGENTS.filter(a => {
+      const okStatus = filter === 'all' || a.status === filter;
+      const okKey = !keyword || (a.name + a.model).toLowerCase().includes(keyword.toLowerCase());
+      return okStatus && okKey;
+    });
+    document.getElementById('agentRows').innerHTML = rows.map(a => {
+      const s = statusMap[a.status];
+      const tc = typeColor[a.type] || ['#4553C6', '#EEF0FC'];
+      const actions = canWrite
+        ? `<button class="icon-btn" type="button" title="发布版本" data-perm="agent:publish" onclick="CG.toast('已发布 ${a.name} 的最新版本', 'success')">${CG.icon('download')}</button>
+           <button class="icon-btn" type="button" title="${a.status === 'active' ? '停止' : '启动'}" data-perm="agent:operate" onclick="CG.toast('${a.name} 运行状态已切换', 'success')">${CG.icon(a.status === 'active' ? 'pause' : 'play')}</button>
+           <button class="icon-btn" type="button" title="编辑" data-perm="agent:update" onclick="CG.toast('原型演示：编辑 ${a.name}', 'info')">${CG.icon('edit')}</button>
+           <button class="icon-btn danger" type="button" title="删除" data-perm="agent:delete" onclick="CG.toast('原型演示：删除 ${a.name} 需二次确认', 'warn')">${CG.icon('trash')}</button>`
+        : '<span class="tag tag-line">只读</span>';
+      return `<tr data-agent-id="${a.id}">
+        <td>
+          <div class="cell-main">
+            <span class="avatar sq" style="--role:${tc[0]};--role-soft:${tc[1]}">${CG.icon('bot')}</span>
+            <div class="cell-stack">
+              <span class="cell-title">${a.name}</span>
+              <span class="cell-sub">${a.type} · ID ${String(a.id).padStart(3, '0')}</span>
+            </div>
+          </div>
+        </td>
+        <td><span class="status ${s.cls}">${s.text}</span></td>
+        <td class="muted">${a.model}</td>
+        <td class="num">${a.calls ? CG.fmt(a.calls) : '—'}</td>
+        <td class="num">${a.success ? `<span style="color:var(--success)">${a.success}%</span>` : '<span class="muted">—</span>'}</td>
+        <td class="muted">${a.updated}</td>
+        <td><div class="row-actions">${actions}</div></td>
+      </tr>`;
+    }).join('');
+    // 行内按钮按权限即时生效（页面已渲染后再次应用）
+    applyRowPerms();
+    document.getElementById('tableCount').textContent = `显示 ${rows.length} 条`;
+    document.getElementById('footCount').textContent = `共 ${CG_DATA.AGENTS.length} 个 Agent`;
+  }
+
+  function applyRowPerms() {
+    document.querySelectorAll('#agentRows [data-perm]').forEach(el => {
+      if (!CG.canAny(el.getAttribute('data-perm'))) el.remove();
+    });
+  }
+
+  document.getElementById('agentSearch').addEventListener('input', e => { keyword = e.target.value; render(); });
+  document.querySelectorAll('#statusSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#statusSeg button').forEach(b => b.classList.remove('is-on'));
+      btn.classList.add('is-on');
+      filter = btn.getAttribute('data-status');
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的账户 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="me">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="main">
+      <div class="page">
+        <div class="page-head">
+          <div>
+            <div class="page-title"><h1>我的账户</h1><span id="meRoleTag"></span></div>
+            <p class="page-lede">登录后前端从这里获取身份与权限编码集合，用于菜单、路由与按钮级控制。</p>
+          </div>
+        </div>
+
+        <div class="me-grid">
+          <section class="panel me-profile" id="meProfile"></section>
+          <section class="panel me-scope" id="meScope"></section>
+        </div>
+
+        <section class="panel me-perm-panel">
+          <div class="panel-head">
+            <div><h2>权限集合</h2><p class="sub">permissions[] · 按模块分组展示</p></div>
+            <span class="tag tag-line" id="mePermCount"></span>
+          </div>
+          <div id="mePermGroups"></div>
+          <div class="me-note" style="margin:0 20px">
+            <span data-icon="info"></span>
+            <span>数据来源 <code>GET /api/v1/users/me</code>。前端隐藏仅用于体验，接口仍会独立校验并返回 403。</span>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  const role = CG.role();
+  const m = CG.roleMeta();
+  const perms = CG_DATA.ROLE_PERMISSIONS[role];
+  const users = CG.seededUsers();
+  const user = users.find(u => u.username === m.login.username) || users[0];
+  const reads = perms.filter(p => p.endsWith(':list'));
+  const writes = perms.length - reads.length;
+
+  document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = CG.icon(el.getAttribute('data-icon')); });
+  document.getElementById('meRoleTag').innerHTML = CG.roleTagHTML(role, true);
+
+  document.getElementById('meProfile').innerHTML = `
+    <span class="avatar" style="--role:${m.color};--role-soft:${m.soft}">${user.display.slice(0, 1)}</span>
+    <div style="flex:1;min-width:0">
+      <div class="me-name">${user.display}</div>
+      <div class="me-email">@${user.username} · ${user.email}</div>
+      <div class="me-tags">
+        ${CG.roleTagHTML(role)}
+        <span class="status status-active">账号正常</span>
+        <span class="tag tag-line">${user.superuser ? 'is_superuser: true' : 'is_superuser: false'}</span>
+      </div>
+    </div>
+    <a class="btn btn-outline btn-sm" href="users.html" data-perm="user:list">用户管理</a>`;
+
+  const pct = Math.round((writes / perms.length) * 100);
+  document.getElementById('meScope').innerHTML = `
+    <div class="me-scope-top"><strong>${perms.length}<span style="font-family:var(--font-ui);font-size:12px;color:var(--muted);font-weight:400"> 项权限</span></strong><span>共 38 项</span></div>
+    <div class="scope-bar" style="--role:${m.color}"><i style="width:${pct}%"></i><i class="read" style="width:${100 - pct}%"></i></div>
+    <div class="me-scope-foot"><span>可写 <strong style="color:var(--ink-2)">${writes}</strong> 项</span><span>只读 <strong style="color:var(--ink-2)">${reads.length}</strong> 项</span></div>
+    <div class="me-note"><span data-icon="spark"></span><span>${m.desc}</span></div>`;
+
+  document.getElementById('mePermCount').textContent = `${perms.length} 项`;
+
+  document.getElementById('mePermGroups').innerHTML = CG_DATA.PERMISSION_GROUPS.map(g => {
+    const items = g.items.filter(i => i.roles.includes(role));
+    if (!items.length) return `<div class="me-perm-group"><div class="me-perm-head"><h3>${g.name}</h3><span>未授权</span></div><div style="font-size:11.5px;color:var(--muted)">当前身份无法访问此模块的权限点。</div></div>`;
+    return `<div class="me-perm-group">
+      <div class="me-perm-head"><h3>${g.name}</h3><span>${items.length} 项</span></div>
+      <div class="perm-chip-grid">${items.map(i => `<span class="perm-chip">${i.name}<code>${i.code}</code></span>`).join('')}</div>
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('#main [data-icon]').forEach(el => { el.outerHTML = CG.icon(el.getAttribute('data-icon')); });
+})();
+</script>
+</body>
+</html>

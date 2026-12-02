@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body class="login-body">
+<div class="login">
+  <section class="login-left">
+    <div class="dawn-scene" aria-hidden="true">
+      <svg viewBox="0 0 620 620" preserveAspectRatio="xMidYMax slice">
+        <circle class="dawn-halo" cx="404" cy="474" r="168"/>
+        <circle class="dawn-arc" cx="404" cy="474" r="104"/>
+        <circle class="dawn-arc dash" cx="404" cy="474" r="176"/>
+        <circle class="dawn-arc" cx="404" cy="474" r="248"/>
+        <circle class="dawn-arc dash" cx="404" cy="474" r="320"/>
+        <circle class="dawn-disc" cx="404" cy="474" r="58"/>
+      </svg>
+    </div>
+
+    <div class="login-brand">
+      <span class="brand-mark" id="loginMark" style="color:var(--dawn)"></span>
+      <span>
+        <span class="brand-name" style="display:block">辰光</span>
+        <span class="brand-sub">Agent 平台</span>
+      </span>
+    </div>
+
+    <div class="login-hero">
+      <h1>晨光之下，<br><span>权限有界。</span></h1>
+      <p>辰光的每一次调用都值得被看见。管理员、运营人员与只读用户在同一平台各司其职，菜单、操作与数据范围随身份自适应。</p>
+      <div class="login-points">
+        <div class="login-point"><span class="dotmark">✓</span>三级身份模型，菜单、按钮、接口三层一致</div>
+        <div class="login-point"><span class="dotmark">✓</span>接口级鉴权，越权请求统一返回业务码 403</div>
+        <div class="login-point"><span class="dotmark">✓</span>身份设置受保护，系统始终保留至少一名管理员</div>
+      </div>
+    </div>
+
+    <div class="login-foot">
+      <span>辰光 Agent 平台 · 企业级智能体管理</span>
+      <span class="dot"></span>
+      <span>RBAC 原型 v3.0 · 2026.12</span>
+    </div>
+  </section>
+
+  <section class="login-right">
+    <div class="login-card">
+      <div class="login-card-head">
+        <h2>欢迎回来</h2>
+        <p>使用平台账号登录。原型环境可切换演示身份，预览不同权限下的界面。</p>
+      </div>
+
+      <div class="demo-pick">
+        <div class="demo-pick-label"><span>演示身份</span><span class="tag tag-dawn">原型快速登录</span></div>
+        <div class="demo-roles" id="demoRoles" role="group" aria-label="选择演示身份"></div>
+      </div>
+
+      <form class="login-form" id="loginForm" novalidate>
+        <div class="field">
+          <label for="username">用户名</label>
+          <input class="input" id="username" autocomplete="username" value="admin" placeholder="请输入用户名">
+        </div>
+        <div class="field">
+          <label for="password">密码</label>
+          <input class="input" id="password" type="password" autocomplete="current-password" value="123456" placeholder="请输入密码">
+        </div>
+        <div class="field">
+          <label for="captcha">验证码</label>
+          <div class="captcha-row">
+            <input class="input" id="captcha" autocomplete="off" maxlength="4" value="7K3P" placeholder="请输入验证码">
+            <div class="captcha-img" id="captchaImg" title="点击刷新验证码"><span id="captchaCode">7K3P</span></div>
+            <button class="captcha-refresh" type="button" id="captchaRefresh" aria-label="刷新验证码"></button>
+          </div>
+          <p class="hint">验证码为原型模拟，点击右侧图形可刷新</p>
+        </div>
+        <div class="login-error" id="loginError"></div>
+        <button class="btn btn-primary btn-block login-submit" type="submit" id="loginBtn">进入工作台</button>
+      </form>
+
+      <div class="login-hint">
+        <span>演示账号 <code>admin</code> / <code>123456</code></span>
+        <span>登录后可在右上角切换身份</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  const roles = ['admin', 'operator', 'viewer'];
+  const params = new URLSearchParams(location.search);
+  let selected = roles.includes(params.get('role')) ? params.get('role') : 'admin';
+
+  const box = document.getElementById('demoRoles');
+  const username = document.getElementById('username');
+  const errorBox = document.getElementById('loginError');
+  document.getElementById('loginMark').innerHTML = CG.sunMark();
+
+  function renderRoles() {
+    box.innerHTML = roles.map(r => {
+      const m = CG_DATA.ROLE_META[r];
+      return `<button type="button" class="demo-role${r === selected ? ' is-on' : ''}" data-demo-role="${r}" style="--role:${m.color};--role-soft:${m.soft}" aria-pressed="${r === selected}">
+        <span class="role-seal" style="--role:${m.color};--role-soft:${m.soft}">${m.seal}</span>
+        <span class="demo-role-name">${m.name}</span>
+        <span class="demo-role-meta">${CG_DATA.ROLE_PERMISSIONS[r].length} 项权限</span>
+      </button>`;
+    }).join('');
+    box.querySelectorAll('[data-demo-role]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selected = btn.getAttribute('data-demo-role');
+        username.value = CG_DATA.ROLE_META[selected].login.username;
+        errorBox.classList.remove('is-show');
+        renderRoles();
+      });
+    });
+  }
+
+  function randomCaptcha() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+
+  document.getElementById('captchaRefresh').innerHTML = CG.icon('refresh');
+  const captchaCode = document.getElementById('captchaCode');
+  const captchaInput = document.getElementById('captcha');
+  function refreshCaptcha() {
+    const code = randomCaptcha();
+    captchaCode.textContent = code;
+    captchaInput.value = code;
+  }
+  document.getElementById('captchaImg').addEventListener('click', refreshCaptcha);
+  document.getElementById('captchaRefresh').addEventListener('click', refreshCaptcha);
+
+  document.getElementById('loginForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const user = username.value.trim();
+    const pass = document.getElementById('password').value.trim();
+    const cap = captchaInput.value.trim();
+    const fail = msg => {
+      errorBox.innerHTML = CG.icon('alert') + '<span>' + msg + '</span>';
+      errorBox.classList.add('is-show');
+    };
+    if (!user || !pass) return fail('请输入用户名和密码');
+    if (!cap) return fail('请输入验证码');
+    if (cap.toUpperCase() !== captchaCode.textContent.toUpperCase()) {
+      refreshCaptcha();
+      return fail('验证码错误，请重新输入');
+    }
+    errorBox.classList.remove('is-show');
+    const btn = document.getElementById('loginBtn');
+    btn.textContent = '正在进入…';
+    btn.classList.add('is-disabled');
+    setTimeout(() => { location.href = `index.html?role=${selected}`; }, 380);
+  });
+
+  renderRoles();
+})();
+</script>
+</body>
+</html>

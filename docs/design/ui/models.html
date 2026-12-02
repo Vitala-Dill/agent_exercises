@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模型管理 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="models" data-require="model:list">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="main">
+      <div class="page">
+        <div id="scopeRibbon"></div>
+
+        <div class="page-head">
+          <div>
+            <div class="page-title"><h1>模型管理</h1><span class="tag tag-line" id="modelCount"></span></div>
+            <p class="page-lede">维护平台可用的对话与向量模型。供应商配置与 API Key 由管理员单独管理。</p>
+            <div style="margin-top:8px">
+              <a class="link-arrow" href="providers.html" data-perm="provider:list">前往供应商管理</a>
+            </div>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-primary" type="button" data-perm="model:create" onclick="CG.toast('原型演示：已打开添加模型表单', 'info')"><span data-icon="plus"></span>添加模型</button>
+          </div>
+        </div>
+
+        <div class="readonly-note" data-role-only="operator,viewer" style="margin-bottom:16px">
+          <span data-icon="lock"></span>
+          <span>供应商页面与 API Key 仅管理员可见。运营人员与只读用户在此只能看到模型本身。</span>
+        </div>
+
+        <section class="panel">
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <div class="search-box">
+                <span data-icon="search"></span>
+                <input class="input" id="modelSearch" placeholder="搜索模型或供应商…" aria-label="搜索模型">
+              </div>
+              <div class="seg" id="typeSeg" aria-label="按类型筛选">
+                <button class="is-on" data-type="all" type="button">全部</button>
+                <button data-type="对话" type="button">对话模型</button>
+                <button data-type="向量" type="button">向量模型</button>
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <span class="toolbar-note" id="modelNote"></span>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th style="width:26%">模型</th>
+                  <th>供应商</th>
+                  <th>类型</th>
+                  <th class="num">上下文</th>
+                  <th class="num">输入价格 / 1M</th>
+                  <th class="num">输出价格 / 1M</th>
+                  <th>状态</th>
+                  <th class="actions-col" style="width:96px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="modelRows"></tbody>
+            </table>
+          </div>
+          <div class="table-foot">
+            <span>共 6 个模型 · 其中 1 个已停用</span>
+            <div class="pager"><button disabled>上一页</button><button class="is-on">1</button><button disabled>下一页</button></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  if (CG.role() === 'viewer') document.getElementById('scopeRibbon').innerHTML = CG.scopeRibbon();
+  document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = CG.icon(el.getAttribute('data-icon')); });
+  document.getElementById('modelCount').textContent = CG_DATA.MODELS.length + ' 个';
+
+  let filter = 'all';
+  let keyword = '';
+  const canWrite = CG.can('model:update') || CG.can('model:delete');
+
+  function render() {
+    const rows = CG_DATA.MODELS.filter(m => {
+      const okType = filter === 'all' || m.type === filter;
+      const okKey = !keyword || (m.name + m.provider).toLowerCase().includes(keyword.toLowerCase());
+      return okType && okKey;
+    });
+    const actionsFor = m => canWrite
+      ? `<button class="icon-btn" type="button" title="编辑" data-perm="model:update" onclick="CG.toast('原型演示：编辑模型 ${m.name}', 'info')">${CG.icon('edit')}</button>
+         <button class="icon-btn danger" type="button" title="删除" data-perm="model:delete" onclick="CG.toast('原型演示：删除模型 ${m.name}', 'warn')">${CG.icon('trash')}</button>`
+      : '<span class="tag tag-line">只读</span>';
+    document.getElementById('modelRows').innerHTML = rows.map(m => `
+      <tr>
+        <td>
+          <div class="cell-main">
+            <span class="avatar sq" style="--role:#0F7B6C;--role-soft:#E8F5F1">${CG.icon('brain')}</span>
+            <div class="cell-stack">
+              <span class="cell-title">${m.name}</span>
+              <span class="cell-sub">模型 ID ${String(m.id).padStart(2, '0')}</span>
+            </div>
+          </div>
+        </td>
+        <td>${m.provider}</td>
+        <td><span class="tag tag-line">${m.type}</span></td>
+        <td class="num">${m.context}</td>
+        <td class="num">${m.input}</td>
+        <td class="num">${m.output}</td>
+        <td>${m.status === 'active'
+          ? '<span class="status status-active">可用</span>'
+          : '<span class="status status-inactive">已停用</span>'}</td>
+        <td><div class="row-actions">${actionsFor(m)}</div></td>
+      </tr>`).join('');
+    document.querySelectorAll('#modelRows [data-perm]').forEach(el => {
+      if (!CG.canAny(el.getAttribute('data-perm'))) el.remove();
+    });
+    document.getElementById('modelNote').textContent = `显示 ${rows.length} 个模型`;
+  }
+
+  document.getElementById('modelSearch').addEventListener('input', e => { keyword = e.target.value; render(); });
+  document.querySelectorAll('#typeSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#typeSeg button').forEach(b => b.classList.remove('is-on'));
+      btn.classList.add('is-on');
+      filter = btn.getAttribute('data-type');
+      render();
+    });
+  });
+  render();
+})();
+</script>
+</body>
+</html>

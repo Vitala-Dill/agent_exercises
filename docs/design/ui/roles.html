@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>角色管理 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="roles" data-require="role:list">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="main">
+      <div class="page">
+        <div id="scopeRibbon"></div>
+
+        <div class="page-head">
+          <div>
+            <div class="page-title"><h1>角色管理</h1><span class="tag tag-line">内置只读</span></div>
+            <p class="page-lede">本期仅保留三种固定身份，不允许新增、编辑或删除角色。权限点与角色绑定由系统初始化。</p>
+          </div>
+          <div class="head-actions">
+            <span class="readonly-note"><span data-icon="lock"></span>决策 D1 · 写入口已停用</span>
+          </div>
+        </div>
+
+        <div class="role-cards" id="roleCards"></div>
+
+        <section class="panel matrix-panel">
+          <div class="panel-head">
+            <div>
+              <h2>角色—能力矩阵</h2>
+              <p class="sub">按能力域对照三种身份的实际权限边界</p>
+            </div>
+            <span class="tag tag-line">只读</span>
+          </div>
+          <div class="table-scroll">
+            <table class="matrix">
+              <thead>
+                <tr><th class="cap">能力域</th><th>管理员 admin</th><th>运营人员 operator</th><th>只读用户 viewer</th></tr>
+              </thead>
+              <tbody id="matrixRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="role-detail" id="roleDetail"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  if (CG.role() !== 'admin') document.getElementById('scopeRibbon').innerHTML = CG.scopeRibbon();
+  document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = CG.icon(el.getAttribute('data-icon')); });
+
+  const roles = ['admin', 'operator', 'viewer'];
+  const params = new URLSearchParams(location.search);
+  let detailRole = roles.includes(params.get('detail')) ? params.get('detail') : 'admin';
+
+  function scopeCounts(role) {
+    const perms = CG_DATA.ROLE_PERMISSIONS[role];
+    const reads = perms.filter(p => p.endsWith(':list')).length;
+    return { total: perms.length, writes: perms.length - reads, reads };
+  }
+
+  document.getElementById('roleCards').innerHTML = roles.map(r => {
+    const m = CG_DATA.ROLE_META[r];
+    const c = scopeCounts(r);
+    const pct = Math.round((c.writes / c.total) * 100);
+    return `<button class="role-card-lg" type="button" data-detail-role="${r}" style="--role:${m.color};--role-soft:${m.soft}">
+      <div class="role-lg-top">
+        <span class="role-seal" style="--role:${m.color};--role-soft:${m.soft}">${m.seal}</span>
+        <div><div class="role-lg-name">${m.name}</div><div class="role-lg-code">${r}</div></div>
+        <span class="tag tag-line" style="margin-left:auto">内置</span>
+      </div>
+      <p class="role-lg-desc">${m.desc}</p>
+      <div class="role-lg-count"><strong>${c.total}</strong><span>项权限 · 可写 ${c.writes}</span></div>
+      <div class="scope-bar" style="--role:${m.color}"><i style="width:${pct}%"></i><i class="read" style="width:${100 - pct}%"></i></div>
+      <div class="role-lg-foot"><span>${c.reads} 项只读</span><span class="link-arrow">查看权限明细 ${CG.icon('chevronRight')}</span></div>
+    </button>`;
+  }).join('');
+
+  const matrix = [
+    { cap: '用户管理查看', values: ['可查看', '只读', '只读'], kind: ['yes', 'part', 'part'] },
+    { cap: '用户增删改 / 设置身份', values: ['可操作', '无', '无'], kind: ['yes', 'no', 'no'] },
+    { cap: '角色 / 权限查看', values: ['可查看', '只读', '只读'], kind: ['yes', 'part', 'part'] },
+    { cap: 'Agent 管理', values: ['全部', '读写', '只读'], kind: ['yes', 'part', 'part'] },
+    { cap: 'Prompt 管理', values: ['全部', '读写', '只读'], kind: ['yes', 'part', 'part'] },
+    { cap: '知识库管理', values: ['全部', '读写', '只读'], kind: ['yes', 'part', 'part'] },
+    { cap: '工具管理', values: ['全部', '读写', '只读'], kind: ['yes', 'part', 'part'] },
+    { cap: '模型管理', values: ['全部', '读写', '只读'], kind: ['yes', 'part', 'part'] },
+    { cap: '供应商管理', values: ['全部', '无（含 API Key）', '无（含 API Key）'], kind: ['yes', 'no', 'no'] }
+  ];
+  const mark = (kind, text, role) => {
+    if (kind === 'no') return `<span class="matrix-mark matrix-no">${CG.icon('x')}${text}</span>`;
+    const cls = kind === 'yes' ? 'matrix-yes' : 'matrix-part';
+    return `<span class="matrix-mark ${cls}" style="--role:${CG_DATA.ROLE_META[role].color}">${CG.icon(kind === 'yes' ? 'check' : 'eye')}${text}</span>`;
+  };
+  document.getElementById('matrixRows').innerHTML = matrix.map(row => `
+    <tr><td class="cap">${row.cap}</td>${row.values.map((v, i) => `<td>${mark(row.kind[i], v, roles[i])}</td>`).join('')}</tr>`).join('');
+
+  function renderDetail() {
+    const r = detailRole;
+    const m = CG_DATA.ROLE_META[r];
+    document.querySelectorAll('[data-detail-role]').forEach(el => {
+      el.classList.toggle('is-on', el.getAttribute('data-detail-role') === r);
+    });
+    const groups = CG_DATA.PERMISSION_GROUPS.map(g => {
+      const items = g.items.filter(i => i.roles.includes(r));
+      if (!items.length) return '';
+      return `<div class="me-perm-group">
+        <div class="me-perm-head"><h3>${g.name}</h3><span>${items.length} 项权限</span></div>
+        <div class="perm-chip-grid">${items.map(i => `<span class="perm-chip">${i.name}<code>${i.code}</code></span>`).join('')}</div>
+      </div>`;
+    }).join('');
+    document.getElementById('roleDetail').innerHTML = `
+      <div class="role-detail-head">
+        <span class="role-seal" style="--role:${m.color};--role-soft:${m.soft}">${m.seal}</span>
+        <div><h2>${m.name} · 权限明细</h2><p class="section-sub">${m.desc}</p></div>
+        ${CG.roleTagHTML(r, true)}
+      </div>
+      ${groups}`;
+  }
+
+  document.getElementById('roleCards').addEventListener('click', e => {
+    const card = e.target.closest('[data-detail-role]');
+    if (!card) return;
+    detailRole = card.getAttribute('data-detail-role');
+    renderDetail();
+    document.getElementById('roleDetail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  renderDetail();
+})();
+</script>
+</body>
+</html>

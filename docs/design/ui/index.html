@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工作台 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="index">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="main">
+      <div class="page">
+        <div id="scopeRibbon"></div>
+
+        <section class="hero">
+          <div class="hero-main">
+            <div class="hero-kicker"><span class="sunline"></span><span id="heroDate"></span><span class="dot"></span><span>平台运行平稳</span></div>
+            <h1 id="heroGreeting"></h1>
+            <div class="hero-sub">
+              <span>当前身份</span>
+              <span id="heroRole"></span>
+              <span class="dot"></span>
+              <span id="heroPermSummary"></span>
+            </div>
+          </div>
+          <aside class="hero-side" id="heroSide"></aside>
+        </section>
+
+        <section class="metrics" aria-label="今日核心指标">
+          <div class="metric">
+            <div class="metric-label">今日调用量</div>
+            <div class="metric-value">12,846</div>
+            <div class="metric-foot"><span class="trend-up">+12.4%</span><span>较昨日</span></div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Token 消耗</div>
+            <div class="metric-value">1.82<small>M</small></div>
+            <div class="metric-foot"><span class="trend-up">+6.1%</span><span>较昨日</span></div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">费用估算</div>
+            <div class="metric-value">¥438<small>.20</small></div>
+            <div class="metric-foot"><span class="trend-down">-3.2%</span><span>较昨日</span></div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">活跃 Agent</div>
+            <div class="metric-value">6<small>/ 8</small></div>
+            <div class="metric-foot"><span class="trend-up">+1</span><span>较昨日</span></div>
+          </div>
+        </section>
+
+        <div class="dash-grid">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>调用趋势</h2>
+                <p class="sub">近 7 天平台调用量，单位：次</p>
+              </div>
+              <div class="seg" aria-label="趋势时间范围">
+                <button class="is-on" type="button">7 天</button>
+                <button type="button">30 天</button>
+                <button type="button">90 天</button>
+              </div>
+            </div>
+            <div class="panel-body chart-wrap">
+              <svg class="chart-svg" id="trendChart" viewBox="0 0 660 208" role="img" aria-label="近 7 天调用趋势折线图"></svg>
+              <div class="chart-legend">
+                <span><i class="legend-dot"></i>调用量</span>
+                <span><i class="legend-dot dawn"></i>今日</span>
+                <span style="margin-left:auto">峰值 12,846 次</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Agent 排行</h2>
+                <p class="sub">按近 7 天调用量排序</p>
+              </div>
+              <a class="link-arrow" href="agents.html">全部 Agent</a>
+            </div>
+            <div class="panel-body">
+              <div class="rank-list" id="rankList"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="dash-bottom">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>最近告警</h2>
+                <p class="sub">系统与业务事件</p>
+              </div>
+              <span class="tag tag-warning">2 项待处理</span>
+            </div>
+            <div class="panel-body">
+              <div class="alert-list" id="alertList"></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>资源用量</h2>
+                <p class="sub">本月配额与存储</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="res-list" id="resList"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  const role = CG.role();
+  const meta = CG.roleMeta();
+  const perms = CG_DATA.ROLE_PERMISSIONS[role];
+  const reads = perms.filter(p => p.endsWith(':list'));
+  const writes = perms.length - reads.length;
+  const users = CG.seededUsers();
+  const user = users.find(u => u.username === meta.login.username) || users[0];
+
+  document.getElementById('scopeRibbon').innerHTML = CG.scopeRibbon();
+  document.getElementById('heroDate').textContent = CG.todayLabel();
+  document.getElementById('heroGreeting').textContent = `${CG.timeGreeting()}，${user.display}。`;
+  document.getElementById('heroRole').innerHTML = CG.roleTagHTML(role, true);
+  document.getElementById('heroPermSummary').textContent = writes > 0
+    ? `可写 ${writes} 项 · 只读 ${reads.length} 项`
+    : '只读身份 · 无法执行写操作';
+
+  const pct = Math.round((perms.length / 38) * 100);
+  const writePct = Math.round((writes / perms.length) * 100);
+  document.getElementById('heroSide').innerHTML = `
+    <div class="hero-side-label"><span>身份权限范围</span><span>${pct}%</span></div>
+    <div class="hero-side-value">${perms.length}<small> / 38 项</small></div>
+    <div class="scope-bar" style="--role:${meta.color}">
+      <i style="width:${writePct}%"></i><i class="read" style="width:${100 - writePct}%"></i>
+    </div>
+    <div class="hero-side-foot">
+      <span><strong>${writes}</strong> 项可写</span>
+      <span><strong>${reads.length}</strong> 项只读</span>
+    </div>
+    <div style="margin-top:12px"><a class="link-arrow" href="me.html">查看我的权限明细 ${CG.icon('arrowRight')}</a></div>`;
+
+  /* 折线图 */
+  const data = CG_DATA.TRENDS;
+  const W = 660, H = 208, L = 42, R = 14, T = 16, B = 28;
+  const maxV = 14000, minV = 0;
+  const x = i => L + i * ((W - L - R) / (data.length - 1));
+  const y = v => T + (H - T - B) * (1 - (v - minV) / (maxV - minV));
+  const line = data.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d.calls).toFixed(1)}`).join(' ');
+  const area = `${line} L${x(data.length - 1).toFixed(1)},${H - B} L${x(0).toFixed(1)},${H - B} Z`;
+  const grid = [0, 7000, 14000].map(v => `
+    <line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="#EAEDF4" stroke-width="1"/>
+    <text class="chart-axis" x="${L - 8}" y="${y(v) + 3}" text-anchor="end">${v === 0 ? '0' : (v / 1000) + 'k'}</text>`).join('');
+  const dots = data.map((d, i) => {
+    const last = i === data.length - 1;
+    return `<circle cx="${x(i)}" cy="${y(d.calls)}" r="${last ? 4.5 : 2.6}" fill="${last ? '#D98E2B' : '#1A2233'}" stroke="#fff" stroke-width="${last ? 2 : 1}"/>`;
+  }).join('');
+  const ticks = data.map((d, i) => `<text class="chart-axis" x="${x(i)}" y="${H - 8}" text-anchor="middle">${d.day}</text>`).join('');
+  document.getElementById('trendChart').innerHTML = `
+    <defs><linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2233" stop-opacity=".09"/>
+      <stop offset="100%" stop-color="#1A2233" stop-opacity="0"/>
+    </linearGradient></defs>
+    ${grid}
+    <path d="${area}" fill="url(#areaFill)"/>
+    <path d="${line}" fill="none" stroke="#1A2233" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    ${dots}${ticks}
+    <text class="chart-axis" x="${x(data.length - 1) - 6}" y="${y(data[data.length - 1].calls) - 12}" text-anchor="end" fill="#A9630E">12,846</text>`;
+
+  /* 排行 */
+  const top = CG_DATA.AGENTS.filter(a => a.calls > 0).sort((a, b) => b.calls - a.calls).slice(0, 5);
+  document.getElementById('rankList').innerHTML = top.map((a, i) => `
+    <div class="rank-row">
+      <span class="rank-no">${i + 1}</span>
+      <div><div class="rank-name">${a.name}</div><div class="rank-meta">${a.model} · ${CG.fmt(a.calls)} 次调用</div></div>
+      <div class="rank-right"><div class="rank-rate">${a.success}%</div><div class="rank-lat">成功率</div></div>
+    </div>`).join('');
+
+  /* 告警 */
+  const ic = { warning: 'alert', info: 'info', success: 'check' };
+  document.getElementById('alertList').innerHTML = CG_DATA.ALERTS.map(a => `
+    <div class="alert-row">
+      <span class="alert-ico ${a.level}">${CG.icon(ic[a.level])}</span>
+      <div><div class="alert-text">${a.text}</div><div class="alert-time">${a.time}</div></div>
+    </div>`).join('');
+
+  /* 资源 */
+  document.getElementById('resList').innerHTML = CG_DATA.RESOURCES.map(r => `
+    <div class="res">
+      <div class="res-head"><span>${r.name}</span><span>${r.used} / ${r.total} ${r.unit}</span></div>
+      <div class="res-track"><div class="res-fill ${r.pct >= 80 ? 'danger' : r.pct >= 60 ? 'warn' : ''}" style="width:${r.pct}%"></div></div>
+    </div>`).join('');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>权限管理 · 辰光 Agent</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="permissions" data-require="permission:list">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="shell">
+    <header class="topbar" id="topbar"></header>
+    <main class="content" id="main">
+      <div class="page">
+        <div id="scopeRibbon"></div>
+
+        <div class="page-head">
+          <div>
+            <div class="page-title"><h1>权限管理</h1><span class="tag tag-line">内置只读</span></div>
+            <p class="page-lede">权限点统一采用「模块:操作」编码，由系统初始化，不在前端自由创建。本期共 7 个模块、38 个权限点。</p>
+          </div>
+          <div class="head-actions">
+            <span class="readonly-note"><span data-icon="lock"></span>只读目录 · 不提供写接口</span>
+          </div>
+        </div>
+
+        <div class="perm-layout">
+          <aside class="panel perm-rail" id="permRail" aria-label="权限模块"></aside>
+
+          <section class="panel">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span data-icon="search"></span>
+                  <input class="input" id="permSearch" placeholder="搜索权限编码或名称…" aria-label="搜索权限">
+                </div>
+              </div>
+              <div class="toolbar-right"><span class="toolbar-note" id="permNote"></span></div>
+            </div>
+            <div id="permContent"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+  if (CG.role() !== 'admin') document.getElementById('scopeRibbon').innerHTML = CG.scopeRibbon();
+  document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = CG.icon(el.getAttribute('data-icon')); });
+
+  const roles = ['admin', 'operator', 'viewer'];
+  const total = CG_DATA.ALL_PERMISSIONS.length;
+  let active = 'all';
+  let keyword = '';
+
+  const rail = [{ key: 'all', name: '全部权限', count: total }].concat(
+    CG_DATA.PERMISSION_GROUPS.map(g => ({ key: g.key, name: g.name, count: g.items.length }))
+  );
+
+  function renderRail() {
+    document.getElementById('permRail').innerHTML = rail.map(r => `
+      <button type="button" class="${r.key === active ? 'is-on' : ''}" data-module="${r.key}">
+        <span>${r.name}</span><span class="count">${r.count}</span>
+      </button>`).join('');
+    document.querySelectorAll('#permRail button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        active = btn.getAttribute('data-module');
+        renderRail();
+        renderContent();
+      });
+    });
+  }
+
+  function rowHTML(p) {
+    return `<div class="perm-row">
+      <code class="perm-code">${p.code}</code>
+      <div><div class="perm-name">${p.name}</div><div class="perm-action">${p.action}</div></div>
+      <div class="perm-roles">${roles.map(r => {
+        const on = p.roles.includes(r);
+        return `<span title="${CG_DATA.ROLE_META[r].name}${on ? ' · 已授权' : ' · 未授权'}">${CG.roleSealHTML(r, on ? '' : 'off')}</span>`;
+      }).join('')}</div>
+    </div>`;
+  }
+
+  function renderContent() {
+    const groups = CG_DATA.PERMISSION_GROUPS
+      .filter(g => active === 'all' || g.key === active)
+      .map(g => ({ ...g, items: g.items.filter(p => !keyword || (p.code + p.name + p.action).toLowerCase().includes(keyword.toLowerCase())) }))
+      .filter(g => g.items.length);
+
+    document.getElementById('permContent').innerHTML = groups.length ? groups.map(g => `
+      <div class="perm-group">
+        <div class="perm-group-head"><h2>${g.name}</h2><span>${g.note}</span><span style="margin-left:auto">${g.items.length} 项</span></div>
+        ${g.items.map(rowHTML).join('')}
+      </div>`).join('') : `<div style="padding:38px;text-align:center;color:var(--muted);font-size:13px">没有匹配的权限点</div>`;
+
+    const shown = groups.reduce((s, g) => s + g.items.length, 0);
+    document.getElementById('permNote').textContent = `显示 ${shown} / ${total} 项`;
+  }
+
+  document.getElementById('permSearch').addEventListener('input', e => { keyword = e.target.value; renderContent(); });
+  renderRail();
+  renderContent();
+})();
+</script>
+</body>
+</html>
