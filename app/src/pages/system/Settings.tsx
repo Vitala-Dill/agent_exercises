@@ -7,8 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { systemService } from '@/services/system';
 import type { SystemSettings } from '@/services/types/system';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function SystemSettings() {
+  const { isAdmin } = useAuth();
   const [settings, setSettings] = useState<SystemSettings | null>(null);
 
   const loadSettings = async () => {
@@ -45,10 +47,14 @@ export default function SystemSettings() {
           <h1 className="text-3xl font-bold">系统配置</h1>
           <p className="text-muted-foreground mt-1">管理系统基本设置</p>
         </div>
-        <Button onClick={handleSave}>
-          <Save className="h-4 w-4 mr-2" />
-          保存设置
-        </Button>
+        {isAdmin ? (
+          <Button onClick={handleSave}>
+            <Save className="h-4 w-4 mr-2" />
+            保存设置
+          </Button>
+        ) : (
+          <span className="text-sm text-muted-foreground">当前身份仅可查看</span>
+        )}
       </div>
 
       <Tabs defaultValue="basic" className="space-y-4">

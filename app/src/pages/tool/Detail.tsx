@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toolService } from '@/services/tool';
 import type { ToolRead } from '@/services/tool';
+import PermissionGate from '@/components/PermissionGate';
 
 export default function ToolDetail() {
   const { id } = useParams<{ id: string }>();
@@ -72,7 +73,9 @@ export default function ToolDetail() {
             </div>
           </div>
         </div>
-        <Button variant="outline" onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>
+        <PermissionGate code="tool:update">
+          <Button variant="outline" onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>
+        </PermissionGate>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -151,10 +154,12 @@ export default function ToolDetail() {
                   placeholder='{"param1": "value1"}'
                 />
               </div>
-              <Button className="w-full" onClick={handleTest} disabled={testing}>
-                <Play className="h-4 w-4 mr-2" />
-                {testing ? '执行中...' : '执行测试'}
-              </Button>
+              <PermissionGate code="tool:test">
+                <Button className="w-full" onClick={handleTest} disabled={testing}>
+                  <Play className="h-4 w-4 mr-2" />
+                  {testing ? '执行中...' : '执行测试'}
+                </Button>
+              </PermissionGate>
             </CardContent>
           </Card>
 

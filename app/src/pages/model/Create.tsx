@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { modelService } from '@/services/model';
+import PermissionGate from '@/components/PermissionGate';
 import type { ProviderRead } from '@/services/model';
 
 const CAPABILITY_OPTIONS = ['chat', 'completion', 'embedding', 'image', 'audio', 'vision', 'function_calling'];
@@ -135,11 +136,13 @@ export default function ModelCreate() {
                 </Select>
                 {providers.length === 0 && (
                   <p className="text-xs text-muted-foreground">
-                    暂无供应商，请先
-                    <Button type="button" variant="link" className="px-1 h-auto text-xs"
-                      onClick={() => navigate('/models/providers')}>
-                      添加供应商
-                    </Button>
+                    暂无供应商，
+                    <PermissionGate code="provider:list" fallback={<span>请联系管理员先添加供应商。</span>}>
+                      <Button type="button" variant="link" className="px-1 h-auto text-xs"
+                        onClick={() => navigate('/models/providers')}>
+                        去添加供应商
+                      </Button>
+                    </PermissionGate>
                   </p>
                 )}
               </div>

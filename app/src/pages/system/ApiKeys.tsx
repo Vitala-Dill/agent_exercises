@@ -30,8 +30,10 @@ import {
 } from '@/components/ui/alert-dialog';
 import { systemService } from '@/services/system';
 import type { ApiKey } from '@/services/types/system';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function SystemApiKeys() {
+  const { isAdmin } = useAuth();
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('all');
@@ -116,10 +118,12 @@ export default function SystemApiKeys() {
           <h1 className="text-3xl font-bold">API Key管理</h1>
           <p className="text-muted-foreground mt-1">管理API访问密钥</p>
         </div>
-        <Button>
-          <Plus className="h-4 w-4 mr-2" />
-          创建API Key
-        </Button>
+        {isAdmin && (
+          <Button>
+            <Plus className="h-4 w-4 mr-2" />
+            创建API Key
+          </Button>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">
@@ -263,16 +267,21 @@ export default function SystemApiKeys() {
                         : '永不过期'}
                     </TableCell>
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setKeyToDelete(apiKey.id);
-                          setDeleteDialogOpen(true);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {isAdmin ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title="删除"
+                          onClick={() => {
+                            setKeyToDelete(apiKey.id);
+                            setDeleteDialogOpen(true);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">只读</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

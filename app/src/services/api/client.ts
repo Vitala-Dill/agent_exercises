@@ -1,10 +1,28 @@
 import { API_BASE } from '../config'
+import { toast } from '@/lib/toast'
 
 // Token 管理
 export const tokenStorage = {
   get: () => localStorage.getItem('access_token'),
   set: (token: string) => localStorage.setItem('access_token', token),
   remove: () => localStorage.removeItem('access_token'),
+}
+
+export class ApiError extends Error {
+  code: number
+  constructor(message: string, code: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+  }
+}
+
+function redirectToLogin(): void {
+  tokenStorage.remove()
+  localStorage.removeItem('user')
+  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+    window.location.href = '/login'
+  }
 }
 
 class ApiClient {
@@ -23,17 +41,32 @@ class ApiClient {
 
   private async handleResponse<T>(res: Response): Promise<T> {
     if (res.status === 401) {
-      tokenStorage.remove()
-      window.location.href = '/login'
-      throw new Error('Unauthorized')
+      redirectToLogin()
+      throw new ApiError('未登录或 token 已过期', 401)
     }
-    if (!res.ok) throw new Error(`API Error: ${res.status}`)
-    const json = await res.json()
-    // 业务错误码
-    if (json.code !== undefined && json.code !== 200 && json.code !== 0) {
-      throw new Error(json.message || '请求失败')
+    if (res.status === 204) return undefined as T
+
+    const json = await res.json().catch(() => null)
+
+    if (!res.ok) {
+      throw new ApiError(json?.message || `API Error: ${res.status}`, res.status)
     }
-    return json.data !== undefined ? json.data : json
+
+    const code = json?.code
+    if (code !== undefined && code !== 200 && code !== 0) {
+      // 后端业务异常统一返回 HTTP 200，需识别响应体业务码
+      if (code === 401) {
+        redirectToLogin()
+        throw new ApiError(json?.message || '未登录或 token 已过期', 401)
+      }
+      if (code === 403) {
+        toast.error(json?.message || '无权限执行该操作')
+        throw new ApiError(json?.message || '无权限执行该操作', 403)
+      }
+      throw new ApiError(json?.message || '请求失败', code)
+    }
+
+    return json?.data !== undefined ? (json.data as T) : (json as T)
   }
 
   async get<T>(path: string, options?: { params?: Record<string, unknown> }): Promise<T> {

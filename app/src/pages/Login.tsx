@@ -6,10 +6,13 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Bot, User, Lock, RefreshCw } from 'lucide-react'
 import { authService } from '@/services/auth'
+import { useAuth } from '@/contexts/AuthContext'
 import { USE_MOCK } from '@/services/config'
+import { ROLE_CODES, ROLE_LABELS } from '@/lib/rbac'
 
 export default function Login() {
   const navigate = useNavigate()
+  const { refresh } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [captchaInput, setCaptchaInput] = useState('')
@@ -50,11 +53,11 @@ export default function Login() {
   useEffect(() => {
     // 已登录则直接跳转
     if (authService.isLoggedIn()) {
-      navigate('/', { replace: true })
+      void refresh().then(() => navigate('/', { replace: true }))
       return
     }
     loadCaptcha()
-  }, [loadCaptcha, navigate])
+  }, [loadCaptcha, navigate, refresh])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -84,6 +87,7 @@ export default function Login() {
         captcha_key: captchaKey,
         captcha_code: captchaInput,
       })
+      await refresh()
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '登录失败'
@@ -201,6 +205,28 @@ export default function Login() {
                 {loading ? '登录中...' : '登录'}
               </Button>
             </form>
+
+            {USE_MOCK && (
+              <div className="mt-6 border-t border-gray-100 pt-4">
+                <p className="text-xs font-medium text-gray-500">Mock 演示账号（点击填充，密码 123456）</p>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {ROLE_CODES.map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => {
+                        setUsername(role)
+                        setPassword('123456')
+                      }}
+                      className="rounded-lg border border-gray-200 px-2 py-2 text-center transition-colors hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                    >
+                      <span className="block text-xs font-medium text-gray-800">{ROLE_LABELS[role]}</span>
+                      <span className="block text-[11px] text-gray-400">{role}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
