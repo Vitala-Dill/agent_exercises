@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime
-from sqlalchemy import func, select, insert as sa_insert
+from sqlalchemy import delete, func, or_, select, insert as sa_insert
 
 from src.core.base_model import Base
 from src.infra.database import AsyncSessionLocal, engine
@@ -13,6 +13,16 @@ from src.modules.prompt.model import Prompt, PromptVersion
 from src.modules.knowledge.model import KnowledgeBase, Document, Segment
 from src.modules.tool.model import Tool
 from src.modules.agent.model import Agent, AgentVersion
+from src.rbac.constants import (
+    PERMISSION_CATALOG,
+    ROLE_ADMIN,
+    ROLE_CODES,
+    ROLE_DESCRIPTIONS,
+    ROLE_NAMES,
+    ROLE_PERMISSIONS,
+    ROLE_VIEWER,
+    pick_primary_role,
+)
 from src.utils.password_utils import hash_password
 
 # 导入全部 ORM 模块，确保 Base.metadata 包含所有表
@@ -24,24 +34,10 @@ import src.modules.tool.model  # noqa: F401
 import src.modules.agent.model  # noqa: F401
 
 ROLE_DEFS = [
-    ("admin", "管理员", "系统管理员,拥有全部权限"),
-    ("operator", "运营人员", "日常业务操作人员"),
+    (code, ROLE_NAMES[code], ROLE_DESCRIPTIONS[code]) for code in ROLE_CODES
 ]
 
-PERM_DEFS = [
-    ("user:list", "查看用户", "用户列表与详情查询"),
-    ("user:create", "创建用户", ""),
-    ("user:update", "修改用户", ""),
-    ("user:delete", "删除用户", ""),
-    ("role:list", "查看角色", ""),
-    ("role:assign", "分配角色", ""),
-    ("permission:list", "查看权限", ""),
-    ("agent:*", "Agent管理", "Agent 的增删改查与版本管理"),
-    ("model:*", "模型管理", ""),
-    ("prompt:*", "Prompt管理", ""),
-    ("knowledge:*", "知识库管理", ""),
-    ("tool:*", "工具管理", ""),
-]
+PERM_DEFS = list(PERMISSION_CATALOG)
 
 ADMIN_CREDENTIALS = ("admin", "123456", "admin@example.com")
 
@@ -455,42 +451,109 @@ async def _count(db, model) -> int:
     return (await db.execute(select(func.count()).select_from(model))).scalar() or 0
 
 
-async def seed_auth(db) -> None:
-    """初始化用户/角色/权限"""
+async def sync_rbac(db) -> None:
+    """幂等同步 RBAC 数据：权限目录、角色、角色权限关联、存量用户身份。"""
+    # 1. 清除通配权限点及其关联（旧库可能残留 agent:* 等）
+    wildcard_ids = (
+        await db.execute(
+            select(Permission.id).where(
+                or_(Permission.code == "*", Permission.code.like("%:*"))
+            )
+        )
+    ).scalars().all()
+    if wildcard_ids:
+        await db.execute(
+            delete(role_permissions).where(role_permissions.c.permission_id.in_(wildcard_ids))
+        )
+        await db.execute(delete(Permission).where(Permission.id.in_(wildcard_ids)))
+    await db.flush()
+
+    # 2. 按 code 幂等 upsert 权限点
+    permissions = {
+        p.code: p for p in (await db.execute(select(Permission))).scalars().all()
+    }
+    for code, name, desc in PERMISSION_CATALOG:
+        perm = permissions.get(code)
+        if perm:
+            perm.name = name
+            perm.description = desc or None
+        else:
+            perm = Permission(code=code, name=name, description=desc or None)
+            db.add(perm)
+            permissions[code] = perm
+    await db.flush()
+
+    # 3. 按 code 幂等 upsert 三个固定角色
+    roles = {r.code: r for r in (await db.execute(select(Role))).scalars().all()}
+    for code, name, desc in ROLE_DEFS:
+        role = roles.get(code)
+        if role:
+            role.name = name
+            role.description = desc
+        else:
+            role = Role(code=code, name=name, description=desc)
+            db.add(role)
+            roles[code] = role
+    await db.flush()
+
+    # 4. 重建三个固定角色的权限关联（先删后插，保证只减不增）
+    fixed_role_ids = [roles[code].id for code in ROLE_CODES]
+    await db.execute(
+        delete(role_permissions).where(role_permissions.c.role_id.in_(fixed_role_ids))
+    )
+    for code in ROLE_CODES:
+        role_id = roles[code].id
+        for permission_code in ROLE_PERMISSIONS[code]:
+            await db.execute(
+                sa_insert(role_permissions).values(
+                    role_id=role_id,
+                    permission_id=permissions[permission_code].id,
+                )
+            )
+    await db.flush()
+
+    # 5. 存量用户收敛为单一身份：无角色补 viewer，多角色按 admin > operator > viewer
+    users = (await db.execute(select(User))).scalars().all()
+    for user in users:
+        codes = {role.code for role in user.roles} & set(ROLE_CODES)
+        if user.is_superuser:
+            target = ROLE_ADMIN
+        else:
+            target = pick_primary_role(codes) or ROLE_VIEWER
+        user.roles = [roles[target]]
+
+    # 6. 引导账号保障：超管且仅关联 admin 角色
+    bootstrap = next((u for u in users if u.username == ADMIN_CREDENTIALS[0]), None)
+    if bootstrap:
+        bootstrap.is_superuser = True
+        bootstrap.roles = [roles[ROLE_ADMIN]]
+    await db.flush()
+    # 关联表通过原始 SQL 重建，ORM 中已加载的集合需要失效以便后续读取真实状态
+    db.expire_all()
+
+
+async def seed_demo_users(db) -> None:
+    """仅在用户表为空时创建引导账号。"""
     if await _count(db, User):
         return
-    roles: dict[str, Role] = {}
-    for code, name, desc in ROLE_DEFS:
-        role = Role(code=code, name=name, description=desc)
-        db.add(role)
-        roles[code] = role
-    await db.flush()
-
-    for code, name, desc in PERM_DEFS:
-        db.add(Permission(code=code, name=name, description=desc or None))
-    await db.flush()
-
-    viewer_perms = {"user:list", "role:list", "permission:list"}
-    perm_rows = (await db.execute(select(Permission.code, Permission.id))).all()
-    perm_id_map = {row[0]: row[1] for row in perm_rows}
-    for code, name, _ in ROLE_DEFS:
-        rid = roles[code].id
-        for pcode, _, _ in PERM_DEFS:
-            if code == "admin" or pcode in viewer_perms:
-                pid = perm_id_map[pcode]
-                await db.execute(sa_insert(role_permissions).values(role_id=rid, permission_id=pid))
-
+    roles = {r.code: r for r in (await db.execute(select(Role))).scalars().all()}
     username, password, email = ADMIN_CREDENTIALS
     admin_user = User(
         username=username,
         email=email,
         hashed_password=hash_password(password),
         is_superuser=True,
+        roles=[roles[ROLE_ADMIN]],
     )
     db.add(admin_user)
     await db.flush()
-    await db.execute(sa_insert(user_roles).values(user_id=admin_user.id, role_id=roles["admin"].id))
-    print(f"[auth] 创建用户 [{username}/{password}], 角色 {len(ROLE_DEFS)}, 权限 {len(PERM_DEFS)}")
+    print(f"[auth] 创建引导账号 [{username}/{password}]，并关联 admin 角色")
+
+
+async def seed_auth(db) -> None:
+    """初始化/同步用户、角色、权限。"""
+    await sync_rbac(db)
+    await seed_demo_users(db)
 
 
 async def seed_providers_and_models(db) -> None:

@@ -21,6 +21,15 @@ class UserRepository(BaseRepository[User]):
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_with_roles(self, user_id: int) -> User | None:
+        """强制重新查询并触发 selectin 预加载，确保 roles/permissions 可用。"""
+        stmt = (
+            select(User)
+            .where(User.id == user_id)
+            .execution_options(populate_existing=True)
+        )
+        return await self.db.scalar(stmt)
+
     # 分页搜索
     async def search_page(self, offset: int,
                           limit: int,

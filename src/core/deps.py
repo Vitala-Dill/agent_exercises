@@ -14,12 +14,13 @@ from src.modules.user.model import User
 
 # 根据 token 的用户id ，查询用户的详细信息（未来包含角色、权限等）
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: str | None = Depends(oauth2_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
     """从 JWT token 中解析当前登录用户，用于保护接口"""
+    if not token:
+        raise BizException(code=401, message="未登录或 token 已过期")
     try:
-        print(f"前端传递的token: {token}")
         payload = verify_jwt(token)
         user_id = int(payload.get("sub"))
     except Exception as e:
@@ -28,7 +29,7 @@ async def get_current_user(
 
     user = await db.get(User, user_id)
     if not user:
-        raise BizException(code=401, message="用户不存在")
+        raise BizException(code=404, message="用户不存在")
     if not user.is_active:
         raise BizException(code=401, message="账号已被禁用")
 
