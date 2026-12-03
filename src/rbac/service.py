@@ -1,6 +1,6 @@
 """RBAC 身份策略：角色合法性、身份设置、自我保护与最后管理员校验。"""
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import BizException
@@ -96,8 +96,8 @@ class RbacService:
             if await self.count_admins() <= 1:
                 raise BizException(code=400, message=MSG_LAST_ADMIN_DENIED)
 
-        # SQLite 默认不启用外键级联，显式清理用户角色关联
-        await self.db.execute(delete(user_roles).where(user_roles.c.user_id == target.id))
+        # roles 关系已由 get_with_roles 预加载，ORM 删除用户时会同步清理 user_roles 关联；
+        # 不要再用 delete(user_roles) 手工删除，否则会与级联删除重复并触发 StaleDataError。
         await self.db.delete(target)
         await self.db.flush()
 

@@ -24,9 +24,26 @@ import {
 } from '@/lib/rbac'
 
 const PAGE_SIZE = 5
+const ADMIN_COUNT_PAGE_SIZE = 100
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : '操作失败'
+}
+
+// 后端 PageParams 的 page_size 上限为 100，逐页拉取以统计管理员数量
+async function fetchAllUsers(): Promise<SystemUser[]> {
+  const first = await userService.getUsers({ page: 1, page_size: ADMIN_COUNT_PAGE_SIZE })
+  const all = [...first.items]
+  const totalPages = Math.ceil(first.total / ADMIN_COUNT_PAGE_SIZE)
+  if (totalPages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, index) =>
+        userService.getUsers({ page: index + 2, page_size: ADMIN_COUNT_PAGE_SIZE }),
+      ),
+    )
+    rest.forEach((result) => all.push(...result.items))
+  }
+  return all
 }
 
 function RoleBadge({ role }: { role: RoleCode | null }) {
@@ -259,13 +276,13 @@ export default function SystemUsers() {
     setLoading(true)
     setLoadError('')
     try {
-      const [pageRes, allRes] = await Promise.all([
+      const [pageRes, allUsers] = await Promise.all([
         userService.getUsers({ page, page_size: PAGE_SIZE, keyword: search || undefined }),
-        userService.getUsers({ page: 1, page_size: 1000 }),
+        fetchAllUsers(),
       ])
       setUsers(pageRes.items)
       setTotal(pageRes.total)
-      setAdminCount(allRes.items.filter(isAdminUser).length)
+      setAdminCount(allUsers.filter(isAdminUser).length)
     } catch (err) {
       setLoadError(errorMessage(err))
     } finally {

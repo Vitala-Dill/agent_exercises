@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime
-from sqlalchemy import delete, func, or_, select, insert as sa_insert
+from sqlalchemy import delete, func, select, insert as sa_insert
 
 from src.core.base_model import Base
 from src.infra.database import AsyncSessionLocal, engine
@@ -453,19 +453,18 @@ async def _count(db, model) -> int:
 
 async def sync_rbac(db) -> None:
     """幂等同步 RBAC 数据：权限目录、角色、角色权限关联、存量用户身份。"""
-    # 1. 清除通配权限点及其关联（旧库可能残留 agent:* 等）
-    wildcard_ids = (
+    # 1. 清除不在当前目录中的旧权限点及其关联（旧库可能残留 agent:*、role:assign 等）
+    catalog_codes = {code for code, _, _ in PERMISSION_CATALOG}
+    stale_ids = (
         await db.execute(
-            select(Permission.id).where(
-                or_(Permission.code == "*", Permission.code.like("%:*"))
-            )
+            select(Permission.id).where(Permission.code.notin_(catalog_codes))
         )
     ).scalars().all()
-    if wildcard_ids:
+    if stale_ids:
         await db.execute(
-            delete(role_permissions).where(role_permissions.c.permission_id.in_(wildcard_ids))
+            delete(role_permissions).where(role_permissions.c.permission_id.in_(stale_ids))
         )
-        await db.execute(delete(Permission).where(Permission.id.in_(wildcard_ids)))
+        await db.execute(delete(Permission).where(Permission.id.in_(stale_ids)))
     await db.flush()
 
     # 2. 按 code 幂等 upsert 权限点

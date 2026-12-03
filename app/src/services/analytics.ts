@@ -1,5 +1,4 @@
-import { USE_MOCK } from './config';
+// 后端本期未提供 analytics 相关接口，页面暂用演示数据。
 import { mockAnalyticsService } from './mock/analytics';
-import { apiAnalyticsService } from './api/analytics';
 
-export const analyticsService = USE_MOCK ? mockAnalyticsService : apiAnalyticsService;
+export const analyticsService = mockAnalyticsService;

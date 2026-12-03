@@ -18,6 +18,7 @@ class UserRead(BaseModel):
     username: str
     email: str
     is_active: bool
+    is_superuser: bool = False
     role_code: str | None = None
 
     # 从 orm 模型中读取数据时，需要设置 from_attributes=True
@@ -30,6 +31,7 @@ class UserWithRolesRead(BaseModel):
     username: str
     email: str
     is_active: bool
+    is_superuser: bool = False
     roles: list[RoleRead] = []     # 从 role 模块导入 RoleRead
     model_config = {"from_attributes": True}
 
@@ -49,5 +51,6 @@ def to_user_read(user) -> UserRead:
         username=user.username,
         email=user.email,
         is_active=user.is_active,
+        is_superuser=bool(getattr(user, "is_superuser", False)),
         role_code=pick_primary_role(role.code for role in user.roles),
     )

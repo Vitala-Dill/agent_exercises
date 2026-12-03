@@ -122,4 +122,4 @@ async def delete_user(
     actor: User = Depends(require_permission("user:delete")),
 ):
     await svc.delete_user(user_id, actor)
-    return ResponseSchema()
+    return ResponseSchema(data=True)

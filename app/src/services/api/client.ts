@@ -69,7 +69,10 @@ class ApiClient {
     return json?.data !== undefined ? (json.data as T) : (json as T)
   }
 
-  async get<T>(path: string, options?: { params?: Record<string, unknown> }): Promise<T> {
+  async get<T>(
+    path: string,
+    options?: { params?: Record<string, unknown>; responseType?: 'json' | 'blob' },
+  ): Promise<T> {
     const url = new URL(`${this.baseUrl}${path}`)
     if (options?.params) {
       Object.entries(options.params).forEach(([key, value]) => {
@@ -79,6 +82,16 @@ class ApiClient {
       })
     }
     const res = await fetch(url.toString(), { headers: this.getHeaders() })
+    if (options?.responseType === 'blob') {
+      if (res.status === 401) {
+        redirectToLogin()
+        throw new ApiError('未登录或 token 已过期', 401)
+      }
+      if (!res.ok) {
+        throw new ApiError(`API Error: ${res.status}`, res.status)
+      }
+      return (await res.blob()) as T
+    }
     return this.handleResponse<T>(res)
   }
 

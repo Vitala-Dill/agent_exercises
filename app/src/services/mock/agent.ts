@@ -83,11 +83,11 @@ export const mockAgentService = {
     ];
   },
 
-  async rollbackAgent(id: number, version: string): Promise<AgentRead> {
+  async rollbackAgent(id: number, versionId: number): Promise<AgentRead> {
     await delay(300);
     const agent = mockAgents.find(a => a.id === id);
     if (!agent) throw new Error('Agent not found');
-    agent.version = version;
+    agent.version = versionId === 1 ? 'v1.0' : 'v1.1';
     return agent;
   },
 };

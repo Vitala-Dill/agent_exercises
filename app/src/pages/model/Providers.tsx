@@ -46,7 +46,9 @@ export default function ModelProviders() {
   const handleSubmit = async () => {
     try {
       if (editingProvider) {
-        await modelService.updateProvider(editingProvider.id, form);
+        // 后端不返回 api_key；留空时不应提交空串，否则会覆盖已有密钥
+        const { api_key, ...rest } = form;
+        await modelService.updateProvider(editingProvider.id, api_key ? form : rest);
       } else {
         await modelService.createProvider(form);
       }
@@ -61,7 +63,7 @@ export default function ModelProviders() {
 
   const handleEdit = (provider: ProviderRead) => {
     setEditingProvider(provider);
-    setForm({ name: provider.name, type: provider.type, endpoint: provider.endpoint, api_key: provider.api_key || '', description: provider.description || '' });
+    setForm({ name: provider.name, type: provider.type, endpoint: provider.endpoint, api_key: provider.api_key ?? '', description: provider.description || '' });
     setFormOpen(true);
   };
 
@@ -83,7 +85,7 @@ export default function ModelProviders() {
     try {
       await modelService.testProviderConnection(id);
       alert('连接测试成功');
-    } catch (error) {
+    } catch {
       alert('连接测试失败');
     } finally {
       setTestingId(null);

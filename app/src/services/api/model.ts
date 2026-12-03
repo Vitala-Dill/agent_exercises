@@ -6,7 +6,8 @@ export interface ProviderRead {
   type: string;
   status: string;
   endpoint: string;
-  api_key: string | null;
+  // 后端出于安全考虑不返回 api_key，编辑时留空表示保留原值
+  api_key?: string | null;
   description: string | null;
   model_count: number;
 }
